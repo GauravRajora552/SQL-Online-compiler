@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SQL Online Compiler</title>
+<style>
+body{font-family:Arial,sans-serif;background:#f4f4f4;margin:0;padding:20px}
+.container{max-width:900px;margin:auto;background:#fff;padding:20px;border-radius:10px;box-shadow:0 4px 12px rgba(0,0,0,0.1)}
+textarea{width:100%;height:180px;padding:10px;font-size:14px;margin-bottom:10px;border-radius:6px;border:1px solid #ccc;resize:vertical}
+button{padding:10px 18px;margin-right:10px;font-size:14px;border:none;border-radius:6px;cursor:pointer;background:#0b79f7;color:#fff}
+button[disabled]{opacity:0.5;cursor:not-allowed}
+#output{margin-top:15px;padding:10px;background:#f9f9f9;border:1px solid #ccc;border-radius:6px;min-height:80px}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px;text-align:left}
+</style>
+</head>
+<body>
+<div class="container">
+<h2>SQL Online Compiler (SQLite in Browser)</h2>
+<textarea id="sqlInput">-- Sample table
+CREATE TABLE IF NOT EXISTS customers(id INTEGER PRIMARY KEY, name TEXT, age INTEGER);
+INSERT INTO customers(name, age) VALUES ('Asha', 25), ('Ravi', 32), ('Meera', 28);
+SELECT * FROM customers;</textarea>
+<div>
+<button id="runBtn" disabled>Run SQL</button>
+<button id="loadBtn" disabled>Load Sample DB</button>
+<button onclick="clearOutput()">Clear Output</button>
+<span id="status">Loading SQL engine...</span>
+</div>
+<div id="output"></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/sql-wasm.js"></script>
+<script>
+let db;
+const runBtn = document.getElementById('runBtn');
+const loadBtn = document.getElementById('loadBtn');
+const statusEl = document.getElementById('status');
+const outputEl = document.getElementById('output');
+
+async function initDB(){
+    try{
+        const SQL = await window.initSqlJs({locateFile:file=>`https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/${file}`});
+        db = new SQL.Database();
+        statusEl.textContent = 'SQL engine ready';
+        runBtn.disabled = false;
+        loadBtn.disabled = false;
+    }catch(e){
+        statusEl.textContent = 'Failed to load SQL engine';
+        outputEl.innerHTML = `<pre>${e.message}</pre>`;
+    }
+}
+initDB();
+
+function escapeHtml(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function formatResult(res){
+    if(!res||res.length===0)return'<pre>(no rows)</pre>';
+    const r=res[0];
+    const cols=r.columns;
+    const rows=r.values;
+    let html='<table><thead><tr>'+cols.map(c=>`<th>${escapeHtml(c)}</th>`).join('')+'</tr></thead><tbody>';
+    if(rows.length===0)html+='<tr><td colspan="'+cols.length+'">(no rows)</td></tr>';
+    for(const row of rows){html+='<tr>'+row.map(cell=>`<td>${escapeHtml(String(cell===null?'NULL':cell))}</td>`).join('')+'</tr>'}
+    html+='</tbody></table>';return html;
+}
+
+runBtn.onclick=function(){
+    if(!db){outputEl.innerHTML='<pre>DB not ready</pre>';return;}
+    try{
+        const res=db.exec(document.getElementById('sqlInput').value);
+        outputEl.innerHTML=res.map(r=>formatResult([r])).join('<br>');
+    }catch(e){outputEl.innerHTML=`<pre style="color:red">ERROR: ${escapeHtml(e.message)}</pre>`;}
+};
+
+loadBtn.onclick=function(){
+    document.getElementById('sqlInput').value=`DROP TABLE IF EXISTS employees;
+CREATE TABLE employees(id INTEGER PRIMARY KEY, name TEXT, dept TEXT, salary INTEGER);
+INSERT INTO employees(name, dept, salary) VALUES
+('Rahul','Engineering',70000),
+('Priya','HR',45000),
+('Vikram','Engineering',72000),
+('Anita','Sales',52000);
+SELECT dept, COUNT(*) AS headcount, AVG(salary) AS avg_salary FROM employees GROUP BY dept;
+SELECT * FROM employees;`;
+};
+
+function clearOutput(){outputEl.innerHTML='';}
+</script>
+</body>
+</html>
